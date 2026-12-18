@@ -3,7 +3,7 @@ import LiquidGlass from "./LiquidGlass";
 
 // Original implementation of the segmented-page, spine-pivot approach shown in
 // https://github.com/AD757/3D-Book-threejs (no demo assets or source copied).
-export default function BookPreview({ book, onClose }) {
+export default function BookPreview({ book, onClose, onStep, position }) {
   const host = useRef(null);
   const target = useRef(true);
   const [opened, setOpened] = useState(true);
@@ -197,6 +197,10 @@ export default function BookPreview({ book, onClose }) {
     </div>
     {ready && (
       <div className="book-viewer-actions">
+        <button type="button" className="glass-pill" aria-label="Previous book" onClick={() => onStep(-1)}>
+          <LiquidGlass />
+          <span className="glass-pill-label glass-pill-arrow">‹</span>
+        </button>
         <button type="button" className="glass-pill" onClick={() => setOpened((value) => !value)}>
           <LiquidGlass />
           <span className="glass-pill-label">{opened ? 'View cover' : 'Open book'}</span>
@@ -205,6 +209,11 @@ export default function BookPreview({ book, onClose }) {
           <LiquidGlass />
           <span className="glass-pill-label">Close book</span>
         </button>
+        <button type="button" className="glass-pill" aria-label="Next book" onClick={() => onStep(1)}>
+          <LiquidGlass />
+          <span className="glass-pill-label glass-pill-arrow">›</span>
+        </button>
+        <span className="book-position" aria-label={`Book ${position}`}>{position}</span>
       </div>
     )}
   </>;

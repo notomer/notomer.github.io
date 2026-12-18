@@ -43,6 +43,35 @@
       Learn how to configure a non-root public URL by running `npm run build`.
     -->
     <title>From, Omer</title>
+    <script>
+      // Always open at the hero. Runs before React and the iPod widget so the
+      // browser's restored position, a stale #hash, or a late widget focus
+      // cannot leave the visitor at the bottom. The guard stands down at the
+      // first real input (or after 3s) so it never fights the reader.
+      (function () {
+        var w = window;
+        if ('scrollRestoration' in w.history) w.history.scrollRestoration = 'manual';
+        if (w.location.hash) w.history.replaceState(null, '', w.location.pathname + w.location.search);
+        var inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown', 'mousedown'];
+        var timer;
+        function top() { if (w.scrollY) w.scrollTo({ top: 0, left: 0, behavior: 'instant' }); }
+        function disarm() {
+          clearTimeout(timer);
+          w.removeEventListener('scroll', top);
+          inputs.forEach(function (name) { w.removeEventListener(name, disarm, true); });
+        }
+        function arm() {
+          disarm();
+          top();
+          w.addEventListener('scroll', top, { passive: true });
+          inputs.forEach(function (name) { w.addEventListener(name, disarm, { capture: true, passive: true }); });
+          timer = setTimeout(disarm, 3000);
+        }
+        arm();
+        // Back/forward cache restores skip a fresh load.
+        w.addEventListener('pageshow', function (event) { if (event.persisted) arm(); });
+      })();
+    </script>
     <script type="module" src="%PUBLIC_URL%/web-music-ipod.esm.js"></script>
   </head>
   <body>

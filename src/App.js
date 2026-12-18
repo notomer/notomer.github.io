@@ -211,15 +211,83 @@ function App() {
   const dialogRef = useRef(null);
   const bookTrigger = useRef(null);
   const pointerType = useRef("");
+  const shelfRef = useRef(null);
+  const shelfDrag = useRef({ startX: 0, startScroll: 0, moved: false });
+  const [shelfEdges, setShelfEdges] = useState({ start: true, end: false });
+  const [showTop, setShowTop] = useState(false);
+  const touchStart = useRef(null);
 
-  const openBook = (book, event) => {
-    bookTrigger.current = event.currentTarget;
-    const rect = event.currentTarget.getBoundingClientRect();
+  const openBook = (book, element) => {
+    bookTrigger.current = element;
+    const rect = element.getBoundingClientRect();
     setActiveBook({ ...book, originX: rect.x + rect.width / 2 - window.innerWidth / 2,
       originY: rect.y + rect.height / 2 - window.innerHeight / 2 });
   };
 
   const closeBook = () => setActiveBook(null);
+
+  // Flip to the neighbouring book without leaving the viewer; the shelf
+  // scrolls so the return flight still lands on the right slot.
+  const stepBook = (delta) => {
+    if (!activeBook || bookClosing) return;
+    const index = readingList.findIndex((book) => book.title === activeBook.title);
+    const nextIndex = (index + delta + readingList.length) % readingList.length;
+    const shelf = shelfRef.current;
+    const button = shelf.querySelectorAll(".shelf-book")[nextIndex];
+    shelf.scrollLeft = button.offsetLeft - (shelf.clientWidth - button.offsetWidth) / 2;
+    openBook(readingList[nextIndex], button);
+  };
+
+  const scrollShelf = (direction) => {
+    const shelf = shelfRef.current;
+    shelf.scrollBy({ left: direction * shelf.clientWidth * 0.8, behavior: "smooth" });
+  };
+
+  const handleShelfKeyDown = (event) => {
+    const keys = { ArrowLeft: -1, ArrowRight: 1 };
+    const books = [...shelfRef.current.querySelectorAll(".shelf-book")];
+    const current = books.indexOf(document.activeElement);
+    if (current < 0) return;
+    let next = current + (keys[event.key] || 0);
+    if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = books.length - 1;
+    else if (!keys[event.key]) return;
+    event.preventDefault();
+    books[Math.min(Math.max(next, 0), books.length - 1)].focus();
+  };
+
+  // Mouse users can grab the shelf and drag it; a drag must not open a book.
+  const handleShelfPointerDown = (event) => {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    shelfDrag.current = { startX: event.clientX, startScroll: shelfRef.current.scrollLeft, moved: false };
+  };
+  const handleShelfPointerMove = (event) => {
+    if (event.pointerType !== "mouse" || !(event.buttons & 1)) return;
+    const drag = shelfDrag.current;
+    const distance = event.clientX - drag.startX;
+    if (Math.abs(distance) > 5) drag.moved = true;
+    if (drag.moved) shelfRef.current.scrollLeft = drag.startScroll - distance;
+  };
+  const handleShelfClickCapture = (event) => {
+    if (!shelfDrag.current.moved) return;
+    shelfDrag.current.moved = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const handleViewerKeyDown = (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "ArrowLeft") stepBook(-1);
+    else if (event.key === "ArrowRight") stepBook(1);
+  };
+  const handleViewerTouchEnd = (event) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start) return;
+    const dx = event.changedTouches[0].clientX - start.x;
+    const dy = event.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) stepBook(dx < 0 ? 1 : -1);
+  };
 
   // Animating the book back into its shelf slot takes a beat; keep the dialog
   // mounted and ignore repeat close requests until the return flight lands.
@@ -233,7 +301,7 @@ function App() {
   };
 
   const handleBookClick = (book, event) => {
-    openBook(book, event);
+    openBook(book, event.currentTarget);
     pointerType.current = "";
   };
 
@@ -278,6 +346,43 @@ function App() {
     };
   }, [menuOpen]);
 
+  // Reading progress bar and back-to-top visibility, one write per frame.
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const root = document.documentElement;
+      const max = root.scrollHeight - window.innerHeight;
+      root.style.setProperty("--scroll-progress", max > 0 ? Math.min(window.scrollY / max, 1).toFixed(4) : "0");
+      setShowTop(window.scrollY > window.innerHeight * 0.8);
+    };
+    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(update); };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  // Shelf arrows only appear in the direction there is more to see.
+  useEffect(() => {
+    const shelf = shelfRef.current;
+    const update = () => setShelfEdges({
+      start: shelf.scrollLeft <= 2,
+      end: shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 2,
+    });
+    update();
+    shelf.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update, { passive: true });
+    return () => {
+      shelf.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
   useEffect(() => {
     const sections = document.querySelectorAll("main > section[id], footer[id]");
     if (!("IntersectionObserver" in window)) return undefined;
@@ -299,8 +404,9 @@ function App() {
     return () => document.removeEventListener("pointerdown", reset);
   }, [revealedBook]);
 
+  const bookOpen = Boolean(activeBook);
   useEffect(() => {
-    if (!activeBook) return undefined;
+    if (!bookOpen) return undefined;
     const dialog = dialogRef.current;
     const previousOverflow = document.body.style.overflow;
     dialog.showModal();
@@ -310,17 +416,7 @@ function App() {
       document.body.style.overflow = previousOverflow;
       bookTrigger.current?.focus({ preventScroll: true });
     };
-  }, [activeBook]);
-
-  // Opening the site should land on the hero, not on whatever position or
-  // #section the browser remembered from the previous visit.
-  useEffect(() => {
-    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
-    if (window.location.hash) {
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
-    window.scrollTo(0, 0);
-  }, []);
+  }, [bookOpen]);
 
   useEffect(() => {
     document.title = "From, Omer";
@@ -351,6 +447,7 @@ function App() {
 
   return (
     <div className="identity-site">
+      <div className="scroll-progress" aria-hidden="true" />
       <header className={`topbar${menuOpen ? " is-open" : ""}`} aria-label="Site navigation">
         <LiquidGlass expanded={menuOpen} />
         <button className="brand-chip" type="button" aria-label={menuOpen ? "Close navigation" : "Open navigation"} aria-expanded={menuOpen} aria-controls="primary-navigation" onClick={() => setMenuOpen((open) => !open)}>
@@ -464,7 +561,17 @@ function App() {
             <h2>On my shelf.</h2>
             <p>A small selection from the shelf. Select a book to look inside.</p>
           </div>
-          <div className="bookshelf">
+          <div className="bookshelf-wrap">
+          <button type="button" className="shelf-arrow shelf-arrow-prev" aria-label="Scroll shelf left" hidden={shelfEdges.start} onClick={() => scrollShelf(-1)}>‹</button>
+          <button type="button" className="shelf-arrow shelf-arrow-next" aria-label="Scroll shelf right" hidden={shelfEdges.end} onClick={() => scrollShelf(1)}>›</button>
+          <div
+            className="bookshelf"
+            ref={shelfRef}
+            onKeyDown={handleShelfKeyDown}
+            onPointerDown={handleShelfPointerDown}
+            onPointerMove={handleShelfPointerMove}
+            onClickCapture={handleShelfClickCapture}
+          >
             <div className="bookshelf-track">
               {readingList.map((book, index) => (
                 <button
@@ -475,6 +582,7 @@ function App() {
                   aria-haspopup="dialog"
                   aria-expanded={revealedBook === book.title}
                   aria-label={`More about ${book.title} by ${book.author}`}
+                  title={book.title}
                   onPointerDown={(event) => { pointerType.current = event.pointerType; }}
                   onClick={(event) => handleBookClick(book, event)}
                 >
@@ -489,12 +597,16 @@ function App() {
               ))}
             </div>
           </div>
+          </div>
           {activeBook && (
             <dialog
               ref={dialogRef}
               aria-labelledby="book-popover-title"
               className={bookClosing ? "book-popover-backdrop is-closing" : "book-popover-backdrop"}
               onCancel={(event) => { event.preventDefault(); closeBookAnimated(); }}
+              onKeyDown={handleViewerKeyDown}
+              onTouchStart={(event) => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; }}
+              onTouchEnd={handleViewerTouchEnd}
               onClick={(event) => { if (event.target === event.currentTarget) closeBookAnimated(); }}
             >
               <div
@@ -506,7 +618,13 @@ function App() {
                 }}
                 onClick={(event) => event.stopPropagation()}
               >
-                <BookPreview book={activeBook} onClose={closeBookAnimated} />
+                <BookPreview
+                  key={activeBook.title}
+                  book={activeBook}
+                  onClose={closeBookAnimated}
+                  onStep={stepBook}
+                  position={`${readingList.findIndex((book) => book.title === activeBook.title) + 1} / ${readingList.length}`}
+                />
 
                 </div>
               </dialog>
@@ -517,6 +635,9 @@ function App() {
       <footer className="ipod-footer" id="contact" aria-label="Contact">
         <ContactIpod />
       </footer>
+      {showTop && (
+        <button type="button" className="back-to-top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑</button>
+      )}
     </div>
   );
 }
