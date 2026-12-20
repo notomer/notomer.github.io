@@ -2,11 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 
 // Original implementation of the segmented-page, spine-pivot approach shown in
 // https://github.com/AD757/3D-Book-threejs (no demo assets or source copied).
-export default function BookPreview({ book, opened }) {
+export default function BookPreview({ book }) {
   const host = useRef(null);
-  const target = useRef(true);
   const [ready, setReady] = useState(false);
-  useEffect(() => { target.current = opened; }, [opened]);
 
   useEffect(() => {
     if (!window.WebGLRenderingContext) return undefined;
@@ -139,7 +137,7 @@ export default function BookPreview({ book, opened }) {
         if (disposed) return;
         const delta = Math.min((now - last) / 1000, .05);
         last = now;
-        const destination = textureReady && now - start > 300 && target.current ? 1 : 0;
+        const destination = textureReady && now - start > 300 ? 1 : 0;
         const previous = progress;
         progress = reducedMotion ? destination : THREE.MathUtils.damp(progress, destination, 5, delta);
         if (!needsRender && Math.abs(progress - previous) < .00001) {

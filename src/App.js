@@ -274,7 +274,6 @@ function App() {
   const cardRef = useRef(null);
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   const [closing, setClosing] = useState(false);
-  const [bookOpened, setBookOpened] = useState(true);
   const [showTop, setShowTop] = useState(false);
 
   const bookIndex = readingList.indexOf(activeBook);
@@ -293,7 +292,6 @@ function App() {
   }, [bookShown]);
 
   const stepBook = (delta) => {
-    setBookOpened(true);
     setActiveBook(readingList[(bookIndex + delta + readingList.length) % readingList.length]);
   };
 
@@ -314,7 +312,6 @@ function App() {
       setOrigin({ x: cover.x + cover.width / 2 - (stage.x + stage.width / 2), y: cover.y + cover.height / 2 - (stage.y + stage.height / 2) });
     }
     setClosing(false);
-    setBookOpened(true);
     setActiveBook(book);
   };
 
@@ -560,17 +557,20 @@ function App() {
               ref={cardRef}
               style={{ "--from-x": `${origin.x}px`, "--from-y": `${origin.y}px` }}
             >
-              <BookPreview book={activeBook} opened={bookOpened} />
-              <div className="book-detail-body">
+              <header className="book-detail-bar">
                 <h3 id="book-detail-title">{activeBook.title}</h3>
-                <p className="book-detail-author">{activeBook.author}</p>
-                <p>{activeBook.summary}</p>
-                <div className="book-detail-actions">
-                  <button type="button" aria-label="Previous book" onClick={() => stepBook(-1)}>‹</button>
-                  <span aria-label={`Book ${bookIndex + 1} of ${readingList.length}`}>{bookIndex + 1} / {readingList.length}</span>
-                  <button type="button" aria-label="Next book" onClick={() => stepBook(1)}>›</button>
-                  <button type="button" onClick={() => setBookOpened((value) => !value)}>{bookOpened ? "Cover" : "Open"}</button>
-                  <button type="button" className="book-detail-done" onClick={closeBook}>Done</button>
+                <button type="button" className="book-detail-done" onClick={closeBook}>Done</button>
+              </header>
+              <div className="book-detail-main">
+                <BookPreview book={activeBook} />
+                <div className="book-detail-body">
+                  <p className="book-detail-author">{activeBook.author}</p>
+                  <p>{activeBook.summary}</p>
+                  <div className="book-detail-actions">
+                    <button type="button" aria-label="Previous book" onClick={() => stepBook(-1)}>‹</button>
+                    <span aria-label={`Book ${bookIndex + 1} of ${readingList.length}`}>{bookIndex + 1} of {readingList.length}</span>
+                    <button type="button" aria-label="Next book" onClick={() => stepBook(1)}>›</button>
+                  </div>
                 </div>
               </div>
             </article>
