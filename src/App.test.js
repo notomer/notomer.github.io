@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 
 beforeAll(() => { Element.prototype.scrollIntoView = () => {}; });
@@ -16,19 +16,19 @@ test('professional background is readable without carousel interaction', () => {
   expect(footer.firstElementChild.tagName).toBe('WEB-MUSIC-IPOD');
 });
 
-test('selecting a book shows inline details without a dialog', () => {
+test('selecting a book shows inline details without a dialog', async () => {
   render(<App />);
   const trigger = screen.getByRole('button', { name: 'More about The Mom Test by Rob Fitzpatrick' });
   fireEvent.click(trigger);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'The Mom Test' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-  expect(screen.queryByRole('heading', { name: 'The Mom Test' })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'The Mom Test' })).not.toBeInTheDocument());
 });
 
-test('clicking outside the shelf closes the open book', () => {
+test('clicking outside the shelf closes the open book', async () => {
   render(<App />);
   fireEvent.click(screen.getByRole('button', { name: 'More about The Mom Test by Rob Fitzpatrick' }));
   fireEvent.pointerDown(screen.getByRole('heading', { name: 'Education' }));
-  expect(screen.queryByRole('heading', { name: 'The Mom Test' })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'The Mom Test' })).not.toBeInTheDocument());
 });

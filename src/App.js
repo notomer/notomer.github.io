@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import LiquidGlass from "./Components/LiquidGlass";
 import ContactIpod from "./Components/ContactIpod";
@@ -230,7 +230,7 @@ const Shelf = ({ books, activeBook, onSelect }) => {
             aria-pressed={copy ? undefined : activeBook === book}
             aria-label={copy ? undefined : `More about ${book.title} by ${book.author}`}
             title={book.title}
-            onClick={() => onSelect(book)}
+            onClick={(event) => onSelect(book, event.currentTarget)}
           >
             <BookCover book={book} className="ns-cover" />
           </button>
@@ -276,34 +276,49 @@ function App() {
   const tabIndicatorRef = useRef(null);
   const linkRefs = useRef(new Map());
   const [activeSection, setActiveSection] = useState("top");
-  const detailRef = useRef(null);
+  const stageRef = useRef(null);
+  const [origin, setOrigin] = useState({ x: 0, y: 0 });
+  const [closing, setClosing] = useState(false);
   const [showTop, setShowTop] = useState(false);
 
   const bookIndex = readingList.indexOf(activeBook);
 
   const stepBook = (delta) => setActiveBook(readingList[(bookIndex + delta + readingList.length) % readingList.length]);
 
-  const handleBookClick = (book) => setActiveBook(activeBook === book ? null : book);
+  // The card floats over the shelf: it grows out of the tapped cover and
+  // shrinks back into it, then unmounts.
+  const closeBook = useCallback(() => setClosing(true), []);
+  useEffect(() => {
+    if (!closing) return undefined;
+    const timer = setTimeout(() => { setActiveBook(null); setClosing(false); }, 240);
+    return () => clearTimeout(timer);
+  }, [closing]);
+
+  const handleBookClick = (book, element) => {
+    if (activeBook === book) { closeBook(); return; }
+    if (!activeBook) {
+      const stage = stageRef.current.getBoundingClientRect();
+      const cover = element.getBoundingClientRect();
+      setOrigin({ x: cover.x + cover.width / 2 - (stage.x + stage.width / 2), y: cover.y + cover.height / 2 - (stage.y + stage.height / 2) });
+    }
+    setClosing(false);
+    setActiveBook(book);
+  };
 
   // Clicking anywhere outside the card and the shelf (or pressing Escape) closes it.
   useEffect(() => {
     if (!activeBook) return undefined;
     const onPointerDown = (event) => {
-      if (!event.target.closest(".book-detail, .ns-book")) setActiveBook(null);
+      if (!event.target.closest(".book-detail")) closeBook();
     };
-    const onKeyDown = (event) => { if (event.key === "Escape") setActiveBook(null); };
+    const onKeyDown = (event) => { if (event.key === "Escape") closeBook(); };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [activeBook]);
-
-  // Bring a freshly opened card into view without moving it when already visible.
-  useEffect(() => {
-    if (activeBook) detailRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
-  }, [activeBook]);
+  }, [activeBook, closeBook]);
 
   useEffect(() => {
     const nav = navLinksRef.current;
@@ -523,9 +538,14 @@ function App() {
             <h2>On my shelf.</h2>
             <p>A small selection from the shelf. Select a book to look inside.</p>
           </div>
+          <div className="library-stage" ref={stageRef}>
           <Shelf books={readingList} activeBook={activeBook} onSelect={handleBookClick} />
           {activeBook && (
-            <article className="book-detail" aria-labelledby="book-detail-title" ref={detailRef}>
+            <article
+              className={`book-detail${closing ? " is-closing" : ""}`}
+              aria-labelledby="book-detail-title"
+              style={{ "--from-x": `${origin.x}px`, "--from-y": `${origin.y}px` }}
+            >
               <BookCover book={activeBook} className="book-detail-art" />
               <div className="book-detail-body">
                 <h3 id="book-detail-title">{activeBook.title}</h3>
@@ -535,11 +555,12 @@ function App() {
                   <button type="button" aria-label="Previous book" onClick={() => stepBook(-1)}>‹</button>
                   <span aria-label={`Book ${bookIndex + 1} of ${readingList.length}`}>{bookIndex + 1} / {readingList.length}</span>
                   <button type="button" aria-label="Next book" onClick={() => stepBook(1)}>›</button>
-                  <button type="button" className="book-detail-done" onClick={() => setActiveBook(null)}>Done</button>
+                  <button type="button" className="book-detail-done" onClick={closeBook}>Done</button>
                 </div>
               </div>
             </article>
           )}
+          </div>
         </section>
 
       </main>
