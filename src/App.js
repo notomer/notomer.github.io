@@ -167,16 +167,78 @@ const BookCover = ({ book, className }) => book.coverFrame ? (
   </svg>
 ) : <img className={className} src={book.image} alt="" loading="lazy" />;
 
-// Books per shelf row follow the viewport, like Newsstand on iPhone vs iPad.
-const shelfColumns = () => (window.innerWidth < 520 ? 3 : window.innerWidth < 900 ? 4 : 6);
-const useShelfColumns = () => {
-  const [columns, setColumns] = useState(shelfColumns);
+// One shelf row that drifts slowly and loops (the list is rendered twice).
+// Drifting stops while a book is open, the pointer is over the shelf, focus is
+// inside it, or the visitor scrolled it in the last two seconds.
+const SHELF_SPEED = 28; // px per second
+const Shelf = ({ books, activeBook, onSelect }) => {
+  const scroller = useRef(null);
+  const state = useRef({ hover: false, last: 0, open: false });
+  state.current.open = Boolean(activeBook);
+
   useEffect(() => {
-    const update = () => setColumns(shelfColumns());
-    window.addEventListener("resize", update, { passive: true });
-    return () => window.removeEventListener("resize", update);
+    const el = scroller.current;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const half = () => el.scrollWidth / 2;
+    el.scrollLeft = half();
+    let pos = el.scrollLeft, previous = performance.now(), frame;
+    const touch = () => { state.current.last = performance.now(); };
+    const tick = (now) => {
+      const dt = Math.min(now - previous, 64);
+      previous = now;
+      const s = state.current;
+      if (Math.abs(el.scrollLeft - pos) > 1) pos = el.scrollLeft; // visitor moved it
+      else if (!calm && !s.hover && !s.open && now - s.last > 2000 && !el.contains(document.activeElement)) {
+        pos += (SHELF_SPEED * dt) / 1000;
+        el.scrollLeft = pos;
+      }
+      if (el.scrollLeft >= half()) { pos = el.scrollLeft - half(); el.scrollLeft = pos; }
+      else if (el.scrollLeft <= 0) { pos = half(); el.scrollLeft = pos; }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"];
+    events.forEach((name) => el.addEventListener(name, touch, { passive: true }));
+    return () => {
+      cancelAnimationFrame(frame);
+      events.forEach((name) => el.removeEventListener(name, touch));
+    };
   }, []);
-  return columns;
+
+  const nudge = (direction) => {
+    state.current.last = performance.now();
+    scroller.current.scrollBy({ left: direction * scroller.current.clientWidth * 0.7, behavior: "smooth" });
+  };
+
+  return (
+    <div className="newsstand" role="group" aria-label="Bookshelf">
+      <button type="button" className="ns-arrow ns-arrow-prev" aria-label="Scroll shelf left" onClick={() => nudge(-1)}>‹</button>
+      <button type="button" className="ns-arrow ns-arrow-next" aria-label="Scroll shelf right" onClick={() => nudge(1)}>›</button>
+      <div
+        className="ns-scroll"
+        ref={scroller}
+        onPointerEnter={(event) => { if (event.pointerType === "mouse") state.current.hover = true; }}
+        onPointerLeave={() => { state.current.hover = false; }}
+      >
+        {[0, 1].map((copy) => books.map((book) => (
+          <button
+            className="ns-book"
+            key={`${copy}-${book.title}`}
+            type="button"
+            tabIndex={copy ? -1 : undefined}
+            aria-hidden={copy ? true : undefined}
+            aria-pressed={copy ? undefined : activeBook === book}
+            aria-label={copy ? undefined : `More about ${book.title} by ${book.author}`}
+            title={book.title}
+            onClick={() => onSelect(book)}
+          >
+            <BookCover book={book} className="ns-cover" />
+          </button>
+        )))}
+      </div>
+      <div className="ns-plank" />
+    </div>
+  );
 };
 
 // The classic "hello" in many languages. Static under reduced motion.
@@ -215,8 +277,6 @@ function App() {
   const linkRefs = useRef(new Map());
   const [activeSection, setActiveSection] = useState("top");
   const detailRef = useRef(null);
-  const columns = useShelfColumns();
-  const shelfRows = Array.from({ length: Math.ceil(readingList.length / columns) }, (_, row) => readingList.slice(row * columns, (row + 1) * columns));
   const [showTop, setShowTop] = useState(false);
 
   const bookIndex = readingList.indexOf(activeBook);
@@ -463,25 +523,7 @@ function App() {
             <h2>On my shelf.</h2>
             <p>A small selection from the shelf. Select a book to look inside.</p>
           </div>
-          <div className="newsstand" role="group" aria-label="Bookshelf">
-            {shelfRows.map((row, rowIndex) => (
-              <div className="ns-row" key={rowIndex} style={{ "--columns": columns }}>
-                {row.map((book) => (
-                  <button
-                    className="ns-book"
-                    key={book.title}
-                    type="button"
-                    aria-pressed={activeBook === book}
-                    aria-label={`More about ${book.title} by ${book.author}`}
-                    title={book.title}
-                    onClick={() => handleBookClick(book)}
-                  >
-                    <BookCover book={book} className="ns-cover" />
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
+          <Shelf books={readingList} activeBook={activeBook} onSelect={handleBookClick} />
           {activeBook && (
             <article className="book-detail" aria-labelledby="book-detail-title" ref={detailRef}>
               <BookCover book={activeBook} className="book-detail-art" />
