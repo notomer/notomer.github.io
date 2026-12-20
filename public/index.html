@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="color-scheme" content="only light">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="icon" href="%PUBLIC_URL%/beachball-favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="%PUBLIC_URL%/favicon.ico" />
@@ -47,12 +48,12 @@
       // Always open at the hero. Runs before React and the iPod widget so the
       // browser's restored position, a stale #hash, or a late widget focus
       // cannot leave the visitor at the bottom. The guard stands down at the
-      // first real input (or after 3s) so it never fights the reader.
+      // first real scroll input (or after 10s) so it never fights the reader.
       (function () {
         var w = window;
         if ('scrollRestoration' in w.history) w.history.scrollRestoration = 'manual';
         if (w.location.hash) w.history.replaceState(null, '', w.location.pathname + w.location.search);
-        var inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown', 'mousedown'];
+        var inputs = ['wheel', 'touchmove', 'keydown', 'mousedown', 'click'];
         var timer;
         function top() { if (w.scrollY) w.scrollTo({ top: 0, left: 0, behavior: 'instant' }); }
         function disarm() {
@@ -65,7 +66,7 @@
           top();
           w.addEventListener('scroll', top, { passive: true });
           inputs.forEach(function (name) { w.addEventListener(name, disarm, { capture: true, passive: true }); });
-          timer = setTimeout(disarm, 3000);
+          timer = setTimeout(disarm, 10000);
         }
         arm();
         // Back/forward cache restores skip a fresh load.

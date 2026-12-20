@@ -3,7 +3,6 @@ import "./App.css";
 import LiquidGlass from "./Components/LiquidGlass";
 import ContactIpod from "./Components/ContactIpod";
 import Monogram from "./Components/Monogram";
-import BookPreview from "./Components/BookPreview";
 import atomicHabitsCover from "./images/books/atomic-habits.jpg";
 import flowersForAlgernonCover from "./images/books/flowers-for-algernon.jpg";
 import howToWinFriendsCover from "./images/books/how-to-win-friends.jpg";
@@ -79,16 +78,6 @@ const experience = [
     dates: "Spring 2025",
     copy: "Undergraduate study in computational and data sciences.",
   },
-];
-
-// Fallback palettes follow the installed cover editions; only sourced spines use photographs.
-const spineStyles = [
-  ["#18054c", "#d4ab55", 208], ["#e5dfd0", "#252525", 226],
-  ["#c32f70", "#ffffff", 196], ["#272f4a", "#e9c881", 218],
-  ["#24201f", "#c99b55", 212], ["#7595b4", "#101b28", 202],
-  ["#8d9daa", "#ffffff", 222], ["#eeeade", "#293d30", 210],
-  ["#eee5d1", "#835427", 216], ["#090909", "#f5f0e6", 200],
-  ["#fff9eb", "#111111", 206],
 ];
 
 const readingList = [
@@ -178,9 +167,28 @@ const BookCover = ({ book, className }) => book.coverFrame ? (
   </svg>
 ) : <img className={className} src={book.image} alt="" loading="lazy" />;
 
-const BookSpine = ({ book }) => {
-  if (book.spineImage) return <img className="shelf-spine-image" src={book.spineImage} alt="" loading="lazy" />;
-  return <><span className="shelf-spine-title">{book.title}</span><span className="shelf-spine-author">{book.author}</span></>;
+// Books per shelf row follow the viewport, like Newsstand on iPhone vs iPad.
+const shelfColumns = () => (window.innerWidth < 520 ? 3 : window.innerWidth < 900 ? 4 : 6);
+const useShelfColumns = () => {
+  const [columns, setColumns] = useState(shelfColumns);
+  useEffect(() => {
+    const update = () => setColumns(shelfColumns());
+    window.addEventListener("resize", update, { passive: true });
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return columns;
+};
+
+// The classic "hello" in many languages. Static under reduced motion.
+const greetings = ["hello", "hola", "bonjour", "ciao", "こんにちは", "안녕하세요", "你好", "hallo", "olá", "مرحبا"];
+const Hello = () => {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const timer = setInterval(() => setIndex((value) => (value + 1) % greetings.length), 2800);
+    return () => clearInterval(timer);
+  }, []);
+  return <p className="hello" aria-hidden="true"><span key={index}>{greetings[index]}</span></p>;
 };
 
 const BeachBall = ({ className = "" }) => (
@@ -197,8 +205,6 @@ const BeachBall = ({ className = "" }) => (
 
 function App() {
   const [activeBook, setActiveBook] = useState(null);
-  const [bookClosing, setBookClosing] = useState(false);
-  const [revealedBook, setRevealedBook] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   // The switcher ball: a pill that glides to the hovered nav link (zooming up
   // while one is hovered, like the liquid-glass switcher reference) and rests
@@ -208,102 +214,36 @@ function App() {
   const tabIndicatorRef = useRef(null);
   const linkRefs = useRef(new Map());
   const [activeSection, setActiveSection] = useState("top");
-  const dialogRef = useRef(null);
-  const bookTrigger = useRef(null);
-  const pointerType = useRef("");
-  const shelfRef = useRef(null);
-  const shelfDrag = useRef({ startX: 0, startScroll: 0, moved: false });
-  const [shelfEdges, setShelfEdges] = useState({ start: true, end: false });
+  const detailRef = useRef(null);
+  const columns = useShelfColumns();
+  const shelfRows = Array.from({ length: Math.ceil(readingList.length / columns) }, (_, row) => readingList.slice(row * columns, (row + 1) * columns));
   const [showTop, setShowTop] = useState(false);
-  const touchStart = useRef(null);
 
-  const openBook = (book, element) => {
-    bookTrigger.current = element;
-    const rect = element.getBoundingClientRect();
-    setActiveBook({ ...book, originX: rect.x + rect.width / 2 - window.innerWidth / 2,
-      originY: rect.y + rect.height / 2 - window.innerHeight / 2 });
-  };
+  const bookIndex = readingList.indexOf(activeBook);
 
-  const closeBook = () => setActiveBook(null);
+  const stepBook = (delta) => setActiveBook(readingList[(bookIndex + delta + readingList.length) % readingList.length]);
 
-  // Flip to the neighbouring book without leaving the viewer; the shelf
-  // scrolls so the return flight still lands on the right slot.
-  const stepBook = (delta) => {
-    if (!activeBook || bookClosing) return;
-    const index = readingList.findIndex((book) => book.title === activeBook.title);
-    const nextIndex = (index + delta + readingList.length) % readingList.length;
-    const shelf = shelfRef.current;
-    const button = shelf.querySelectorAll(".shelf-book")[nextIndex];
-    shelf.scrollLeft = button.offsetLeft - (shelf.clientWidth - button.offsetWidth) / 2;
-    openBook(readingList[nextIndex], button);
-  };
+  const handleBookClick = (book) => setActiveBook(activeBook === book ? null : book);
 
-  const scrollShelf = (direction) => {
-    const shelf = shelfRef.current;
-    shelf.scrollBy({ left: direction * shelf.clientWidth * 0.8, behavior: "smooth" });
-  };
+  // Clicking anywhere outside the card and the shelf (or pressing Escape) closes it.
+  useEffect(() => {
+    if (!activeBook) return undefined;
+    const onPointerDown = (event) => {
+      if (!event.target.closest(".book-detail, .ns-book")) setActiveBook(null);
+    };
+    const onKeyDown = (event) => { if (event.key === "Escape") setActiveBook(null); };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [activeBook]);
 
-  const handleShelfKeyDown = (event) => {
-    const keys = { ArrowLeft: -1, ArrowRight: 1 };
-    const books = [...shelfRef.current.querySelectorAll(".shelf-book")];
-    const current = books.indexOf(document.activeElement);
-    if (current < 0) return;
-    let next = current + (keys[event.key] || 0);
-    if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = books.length - 1;
-    else if (!keys[event.key]) return;
-    event.preventDefault();
-    books[Math.min(Math.max(next, 0), books.length - 1)].focus();
-  };
-
-  // Mouse users can grab the shelf and drag it; a drag must not open a book.
-  const handleShelfPointerDown = (event) => {
-    if (event.pointerType !== "mouse" || event.button !== 0) return;
-    shelfDrag.current = { startX: event.clientX, startScroll: shelfRef.current.scrollLeft, moved: false };
-  };
-  const handleShelfPointerMove = (event) => {
-    if (event.pointerType !== "mouse" || !(event.buttons & 1)) return;
-    const drag = shelfDrag.current;
-    const distance = event.clientX - drag.startX;
-    if (Math.abs(distance) > 5) drag.moved = true;
-    if (drag.moved) shelfRef.current.scrollLeft = drag.startScroll - distance;
-  };
-  const handleShelfClickCapture = (event) => {
-    if (!shelfDrag.current.moved) return;
-    shelfDrag.current.moved = false;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-
-  const handleViewerKeyDown = (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.key === "ArrowLeft") stepBook(-1);
-    else if (event.key === "ArrowRight") stepBook(1);
-  };
-  const handleViewerTouchEnd = (event) => {
-    const start = touchStart.current;
-    touchStart.current = null;
-    if (!start) return;
-    const dx = event.changedTouches[0].clientX - start.x;
-    const dy = event.changedTouches[0].clientY - start.y;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) stepBook(dx < 0 ? 1 : -1);
-  };
-
-  // Animating the book back into its shelf slot takes a beat; keep the dialog
-  // mounted and ignore repeat close requests until the return flight lands.
-  const closeBookAnimated = () => {
-    if (bookClosing) return;
-    setBookClosing(true);
-    setTimeout(() => {
-      closeBook();
-      setBookClosing(false);
-    }, 340);
-  };
-
-  const handleBookClick = (book, event) => {
-    openBook(book, event.currentTarget);
-    pointerType.current = "";
-  };
+  // Bring a freshly opened card into view without moving it when already visible.
+  useEffect(() => {
+    if (activeBook) detailRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [activeBook]);
 
   useEffect(() => {
     const nav = navLinksRef.current;
@@ -367,22 +307,6 @@ function App() {
     };
   }, []);
 
-  // Shelf arrows only appear in the direction there is more to see.
-  useEffect(() => {
-    const shelf = shelfRef.current;
-    const update = () => setShelfEdges({
-      start: shelf.scrollLeft <= 2,
-      end: shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 2,
-    });
-    update();
-    shelf.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update, { passive: true });
-    return () => {
-      shelf.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
-
   useEffect(() => {
     const sections = document.querySelectorAll("main > section[id], footer[id]");
     if (!("IntersectionObserver" in window)) return undefined;
@@ -395,28 +319,6 @@ function App() {
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (!revealedBook) return undefined;
-    const reset = (event) => {
-      if (!event.target.closest(".shelf-book")) setRevealedBook(null);
-    };
-    document.addEventListener("pointerdown", reset);
-    return () => document.removeEventListener("pointerdown", reset);
-  }, [revealedBook]);
-
-  const bookOpen = Boolean(activeBook);
-  useEffect(() => {
-    if (!bookOpen) return undefined;
-    const dialog = dialogRef.current;
-    const previousOverflow = document.body.style.overflow;
-    dialog.showModal();
-    document.body.style.overflow = "hidden";
-    return () => {
-      dialog.close();
-      document.body.style.overflow = previousOverflow;
-      bookTrigger.current?.focus({ preventScroll: true });
-    };
-  }, [bookOpen]);
 
   useEffect(() => {
     document.title = "From, Omer";
@@ -479,6 +381,7 @@ function App() {
       <main>
         <section className="hero section-shell" id="top">
           <div className="hero-copy" data-reveal>
+            <Hello />
             <div className="hero-title-row">
               <h1>Omer</h1>
               <BeachBall className="hero-beachball-inline" />
@@ -500,7 +403,6 @@ function App() {
           <div className="area-list">
             {work.map((item) => (
               <article className="area-item" key={item.title} data-reveal>
-                <span>{item.number}</span>
                 <div><p className="work-context">{item.context}</p><h3>{item.title}</h3></div>
                 <div className="work-description"><p>{item.copy}</p><p className="work-detail">{item.detail}</p></div>
               </article>
@@ -561,73 +463,40 @@ function App() {
             <h2>On my shelf.</h2>
             <p>A small selection from the shelf. Select a book to look inside.</p>
           </div>
-          <div className="bookshelf-wrap">
-          <button type="button" className="shelf-arrow shelf-arrow-prev" aria-label="Scroll shelf left" hidden={shelfEdges.start} onClick={() => scrollShelf(-1)}>‹</button>
-          <button type="button" className="shelf-arrow shelf-arrow-next" aria-label="Scroll shelf right" hidden={shelfEdges.end} onClick={() => scrollShelf(1)}>›</button>
-          <div
-            className="bookshelf"
-            ref={shelfRef}
-            onKeyDown={handleShelfKeyDown}
-            onPointerDown={handleShelfPointerDown}
-            onPointerMove={handleShelfPointerMove}
-            onClickCapture={handleShelfClickCapture}
-          >
-            <div className="bookshelf-track">
-              {readingList.map((book, index) => (
-                <button
-                  className={`book shelf-book${revealedBook === book.title ? " is-revealed" : ""}`}
-                  style={{ "--spine-color": spineStyles[index][0], "--spine-ink": spineStyles[index][1], "--book-height": `${spineStyles[index][2]}px` }}
-                  key={book.title}
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-expanded={revealedBook === book.title}
-                  aria-label={`More about ${book.title} by ${book.author}`}
-                  title={book.title}
-                  onPointerDown={(event) => { pointerType.current = event.pointerType; }}
-                  onClick={(event) => handleBookClick(book, event)}
-                >
-                  <span className="shelf-book-object" aria-hidden="true">
-                    <span className="shelf-book-pages" />
-                    <span className="shelf-book-cover"><BookCover book={book} /></span>
-                    <span className={`shelf-book-spine${book.spineKind ? " has-source-image" : ""}`} data-spine-source={book.spineKind || "cover-inspired"}>
-                      <BookSpine book={book} />
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <div className="newsstand" role="group" aria-label="Bookshelf">
+            {shelfRows.map((row, rowIndex) => (
+              <div className="ns-row" key={rowIndex} style={{ "--columns": columns }}>
+                {row.map((book) => (
+                  <button
+                    className="ns-book"
+                    key={book.title}
+                    type="button"
+                    aria-pressed={activeBook === book}
+                    aria-label={`More about ${book.title} by ${book.author}`}
+                    title={book.title}
+                    onClick={() => handleBookClick(book)}
+                  >
+                    <BookCover book={book} className="ns-cover" />
+                  </button>
+                ))}
+              </div>
+            ))}
           </div>
           {activeBook && (
-            <dialog
-              ref={dialogRef}
-              aria-labelledby="book-popover-title"
-              className={bookClosing ? "book-popover-backdrop is-closing" : "book-popover-backdrop"}
-              onCancel={(event) => { event.preventDefault(); closeBookAnimated(); }}
-              onKeyDown={handleViewerKeyDown}
-              onTouchStart={(event) => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; }}
-              onTouchEnd={handleViewerTouchEnd}
-              onClick={(event) => { if (event.target === event.currentTarget) closeBookAnimated(); }}
-            >
-              <div
-                className="book-popover book-viewer"
-                style={{
-                  "--cover": `url(${activeBook.image})`,
-                  "--open-x": `${activeBook.originX}px`,
-                  "--open-y": `${activeBook.originY}px`,
-                }}
-                onClick={(event) => event.stopPropagation()}
-              >
-                <BookPreview
-                  key={activeBook.title}
-                  book={activeBook}
-                  onClose={closeBookAnimated}
-                  onStep={stepBook}
-                  position={`${readingList.findIndex((book) => book.title === activeBook.title) + 1} / ${readingList.length}`}
-                />
-
+            <article className="book-detail" aria-labelledby="book-detail-title" ref={detailRef}>
+              <BookCover book={activeBook} className="book-detail-art" />
+              <div className="book-detail-body">
+                <h3 id="book-detail-title">{activeBook.title}</h3>
+                <p className="book-detail-author">{activeBook.author}</p>
+                <p>{activeBook.summary}</p>
+                <div className="book-detail-actions">
+                  <button type="button" aria-label="Previous book" onClick={() => stepBook(-1)}>‹</button>
+                  <span aria-label={`Book ${bookIndex + 1} of ${readingList.length}`}>{bookIndex + 1} / {readingList.length}</span>
+                  <button type="button" aria-label="Next book" onClick={() => stepBook(1)}>›</button>
+                  <button type="button" className="book-detail-done" onClick={() => setActiveBook(null)}>Done</button>
                 </div>
-              </dialog>
+              </div>
+            </article>
           )}
         </section>
 
