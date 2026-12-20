@@ -3498,7 +3498,6 @@ a:focus-visible, button:focus-visible { outline: 3px solid #126ac6; outline-offs
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.08);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
 }
-.book-detail-art { display: block; width: 100%; aspect-ratio: 2 / 3; height: auto; object-fit: cover; border-radius: 6px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25); }
 .book-detail h3 { margin: 0; font-size: clamp(1.25rem, 4vw, 1.75rem); line-height: 1.2; letter-spacing: -0.02em; }
 .book-detail p { margin: 8px 0 0; line-height: 1.5; }
 .book-detail .book-detail-author { color: #6c6c70; margin-top: 4px; }
@@ -3558,26 +3557,6 @@ main section.section-shell h2 { font-weight: 600; letter-spacing: -0.03em; }
   box-shadow: 0 8px 12px rgba(50, 25, 5, 0.4);
 }
 .newsstand { padding-bottom: 14px; }
-.ns-arrow {
-  position: absolute;
-  top: 40%;
-  z-index: 2;
-  width: 44px;
-  height: 44px;
-  transform: translateY(-50%);
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.85);
-  color: #3a2208;
-  font-size: 1.5rem;
-  line-height: 1;
-  box-shadow: 0 2px 8px rgba(40, 20, 0, 0.35);
-  cursor: pointer;
-}
-.ns-arrow:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.ns-arrow-prev { left: 10px; }
-.ns-arrow-next { right: 10px; }
-@media (hover: none) { .ns-arrow { display: none; } }
 .ns-book {
   position: relative;
   flex: none;
@@ -3619,7 +3598,6 @@ main section.section-shell h2 { font-weight: 600; letter-spacing: -0.03em; }
   gap: clamp(12px, 3vw, 28px);
   padding: clamp(12px, 3vw, 24px);
 }
-.library-stage > .book-detail .book-detail-art { max-width: none; }
 .library-stage > .book-detail .book-detail-actions { justify-content: flex-start; }
 .library-stage > .book-detail .book-detail-done { margin-left: auto; }
 @media (prefers-reduced-motion: no-preference) {
@@ -3629,9 +3607,19 @@ main section.section-shell h2 { font-weight: 600; letter-spacing: -0.03em; }
 @keyframes book-open { from { opacity: 0; transform: translate(var(--from-x), var(--from-y)) scale(0.25); } }
 @keyframes book-close { to { opacity: 0; transform: translate(var(--from-x), var(--from-y)) scale(0.25); } }
 @media (max-width: 480px) {
-  .library-stage > .book-detail { grid-template-columns: 76px 1fr; align-items: start; }
   .library-stage > .book-detail p { font-size: 0.875rem; margin-top: 4px; }
   .library-stage > .book-detail .book-detail-actions { margin-top: 8px; gap: 6px; }
 }
 /* No movement on hover: a lift moves the cover out from under the pointer and flickers. */
 @media (hover: hover) { .ns-book:hover { transform: none; filter: brightness(1.07); box-shadow: 0 8px 14px rgba(40, 20, 0, 0.5); } }
+
+/* 3D book inside the floating card: cover swings open and the pages turn. */
+.library-stage > .book-detail { width: min(860px, calc(100% - 24px)); grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.three-book { position: relative; height: 280px; min-width: 0; }
+.three-book canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+.three-book-fallback { height: 90%; width: auto; max-width: 80%; object-fit: contain; margin: 12px auto; }
+@media (max-width: 680px) {
+  .library-stage > .book-detail { grid-template-columns: 1fr; }
+  .three-book { height: 200px; }
+}
+#reading { overflow: visible; z-index: 2; }

@@ -1,12 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import LiquidGlass from "./LiquidGlass";
 
 // Original implementation of the segmented-page, spine-pivot approach shown in
 // https://github.com/AD757/3D-Book-threejs (no demo assets or source copied).
-export default function BookPreview({ book, onClose, onStep, position }) {
+export default function BookPreview({ book, opened }) {
   const host = useRef(null);
   const target = useRef(true);
-  const [opened, setOpened] = useState(true);
   const [ready, setReady] = useState(false);
   useEffect(() => { target.current = opened; }, [opened]);
 
@@ -105,10 +103,7 @@ export default function BookPreview({ book, onClose, onStep, position }) {
       ));
       shadow.position.set(.65, -.3, -.5);
       group.add(shadow);
-      // On mobile the shelf pivot is a fidgety delay: a tap should present the
-      // book already open, so coarse-pointer/small screens open at progress 1.
-      const instantOpen = window.matchMedia('(hover: none), (max-width: 680px)').matches;
-      let progress = reducedMotion || instantOpen ? 1 : 0;
+      let progress = reducedMotion ? 1 : 0;
       let last = performance.now();
       let start = last;
       let textureReady = false;
@@ -186,35 +181,9 @@ export default function BookPreview({ book, onClose, onStep, position }) {
     };
   }, [book]);
 
-  return <>
+  return (
     <div className="three-book" ref={host} aria-hidden="true">
       {!ready && <img className="three-book-fallback" src={book.image} alt="" />}
     </div>
-    <div className={ready ? "book-transcript visually-hidden" : "book-transcript"}>
-      <h3 id="book-popover-title">{book.title}</h3>
-      <p>{book.author}</p>
-      <p>{book.summary}</p>
-    </div>
-    {ready && (
-      <div className="book-viewer-actions">
-        <button type="button" className="glass-pill" aria-label="Previous book" onClick={() => onStep(-1)}>
-          <LiquidGlass />
-          <span className="glass-pill-label glass-pill-arrow">‹</span>
-        </button>
-        <button type="button" className="glass-pill" onClick={() => setOpened((value) => !value)}>
-          <LiquidGlass />
-          <span className="glass-pill-label">{opened ? 'View cover' : 'Open book'}</span>
-        </button>
-        <button type="button" className="glass-pill" onClick={onClose}>
-          <LiquidGlass />
-          <span className="glass-pill-label">Close book</span>
-        </button>
-        <button type="button" className="glass-pill" aria-label="Next book" onClick={() => onStep(1)}>
-          <LiquidGlass />
-          <span className="glass-pill-label glass-pill-arrow">›</span>
-        </button>
-        <span className="book-position" aria-label={`Book ${position}`}>{position}</span>
-      </div>
-    )}
-  </>;
+  );
 }
